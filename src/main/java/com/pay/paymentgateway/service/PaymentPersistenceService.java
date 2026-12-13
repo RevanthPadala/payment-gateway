@@ -28,7 +28,6 @@ public class PaymentPersistenceService {
         payment.setStatus(PaymentStatus.PENDING);
         paymentRepository.save(payment);
 
-//        if (true) throw new RuntimeException("Simulated crash for testing"); // TEMP — remove after test
         String payloadJson = objectMapper.writeValueAsString(payment);
         OutboxEvent outboxEvent = new OutboxEvent(
                 payment.getTransactionId(),

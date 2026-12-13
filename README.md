@@ -101,7 +101,6 @@ Verified in every trial with a direct database check (`SELECT COUNT(*) FROM paym
 
 Circuit breaker state, call outcomes, request latency, and outbox queue depth are exposed via Spring Boot Actuator + Micrometer and scraped by Prometheus on a 5-second interval, visualized in Grafana:
 
-![Resilience Dashboard](docs/grafana-dashboard.png)
 
 A companion local HTML dashboard (`resilience-dashboard.html`) drives test traffic directly against the running application — single test transactions, configurable large-scale bursts, full end-to-end completion tests, and concurrent duplicate-request stress tests — so the system's behavior can be observed and triggered live rather than only inferred from logs.
 

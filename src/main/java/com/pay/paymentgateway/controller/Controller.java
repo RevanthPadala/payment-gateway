@@ -16,12 +16,6 @@ import org.slf4j.LoggerFactory;
 
 import java.util.Map;
 
-/**
- * TODO:
- * Test the Endpoints using Postman and Web
- * Create Refund endpoint, and few more if possible
- * Make sure this project has all the things mentioned in the Resume
- */
 @RestController
 @RequestMapping("/api/v1/payments")
 public class Controller {
