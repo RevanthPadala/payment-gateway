@@ -10,6 +10,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 
 @Component
 public class OutboxPoller {
@@ -19,6 +20,7 @@ public class OutboxPoller {
     private final OutboxRepository outboxRepository;
 
     private static final int MAX_RETRY_COUNT = 3;
+    private static final long KAFKA_ACK_TIMEOUT_SEC = 5;
 
     public OutboxPoller(KafkaTemplate<String, String> kafkaTemplate,  OutboxRepository outboxRepository) {
         this.kafkaTemplate = kafkaTemplate;
@@ -36,10 +38,15 @@ public class OutboxPoller {
 
         for(OutboxEvent event : claimedEvents){
             try{
-                kafkaTemplate.send(event.getTopic(), event.getTransactionId(), event.getPayload());
+                // Wat for Kafka's confirmation before making SENT.
+                // .get() returns as soon as the broker confirms, and throws if it rejects the message or doesn't answer within timeout
+                kafkaTemplate.send(event.getTopic(), event.getTransactionId(), event.getPayload()).get(KAFKA_ACK_TIMEOUT_SEC, TimeUnit.SECONDS);
                 event.setStatus(OutboxStatus.SENT);
                 outboxRepository.save(event);
             } catch (Exception e){
+                if (e instanceof InterruptedException) {
+                    Thread.currentThread().interrupt();
+                }
                 log.error("[OUTBOX] failed to Published {} : {}", event.getTransactionId(), e.getMessage());
                 event.incrementRetryCount();
                 if(event.getRetryCount() >= MAX_RETRY_COUNT){
