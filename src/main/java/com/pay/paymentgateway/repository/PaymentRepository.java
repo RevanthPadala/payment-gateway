@@ -8,4 +8,5 @@ import java.util.Optional;
 public interface PaymentRepository extends JpaRepository<Payment, Long> {
     // We need this to check Idempotency (Checking if order already exists)
     Optional<Payment> findByTransactionId(String id);
+    long countByTransactionId(String transactionId);
 }
