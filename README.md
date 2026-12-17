@@ -1,5 +1,6 @@
 # Resilient Payment Gateway
 [![CI](https://github.com/RevanthPadala/payment-gateway/actions/workflows/ci.yml/badge.svg)](https://github.com/RevanthPadala/payment-gateway/actions/workflows/ci.yml)
+
 A distributed payment processing backend that stays available and correct when a downstream payment provider degrades or fails — built with Java, Spring Boot, Kafka, Redis, PostgreSQL, Resilience4j, and Micrometer/Prometheus/Grafana for observability.
 
 ## The Problem
