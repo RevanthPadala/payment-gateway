@@ -12,6 +12,8 @@ import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Service;
 
+import java.time.Duration;
+
 @Service
 public class PaymentConsumer {
     private static final Logger log = LoggerFactory.getLogger(PaymentConsumer.class);
@@ -43,33 +45,31 @@ public class PaymentConsumer {
      * (PaymentRoutingService), then persist the final APPROVAL/DECLINED STATUS to Postgres and Redis
      */
     @KafkaListener(topics = "payments", groupId = "payment-group")
-    public void receivePayment(String message) {
-        try {
-            log.info("[KAFKA] Received raw message: {}", message);
+    public void receivePayment(String message) throws Exception {
+        log.info("[KAFKA] Received raw message: {}", message);
+        Payment incoming = objectMapper.readValue(message, Payment.class);
+        String txnId = incoming.getTransactionId();
 
-            Payment payment = objectMapper.readValue(message, Payment.class);
-            log.info("[ROUTING] Processing payment for Transaction: {}", payment.getTransactionId());
+        // 1. The database is the source of truth, not the message
+        Payment payment = paymentRepository.findByTransactionId(txnId)
+                .orElseThrow(() -> new IllegalStateException("No payment row found for " + txnId));
 
-            // 2. Call the Circuit-Breaker protected routing service
-            ProviderResponse response = paymentRoutingService.processWithCircuitBreaker(payment);
-
-            PaymentStatus finalStatus = response.success() ? PaymentStatus.APPROVED : PaymentStatus.DECLINED;
-
-            // 3. Update Database
-            Payment dbPayment = paymentRepository.findByTransactionId(payment.getTransactionId())
-                    .orElse(payment);
-            dbPayment.setStatus(finalStatus);
-            paymentRepository.save(dbPayment);
-            log.info("[DB] Transaction {} completed via {} with status: {}",
-                    dbPayment.getTransactionId(), response.providerName(), finalStatus);
-
-            // 4. Update Redis Cache
-            redisTemplate.opsForValue().set(dbPayment.getTransactionId(), finalStatus.name());
-            log.info("[REDIS] Cache updated for Transaction: {} with status: {}", dbPayment.getTransactionId(), finalStatus);
-            log.info("--------------------------------------------------");
-
-        } catch (Exception e) {
-            log.error("[ERROR] Failed to process payment message: {}", e.getMessage(), e);
+        // 2. Idempotency: if an earlier delivery already finished this payment, do nothing
+        if (payment.getStatus() == PaymentStatus.APPROVED || payment.getStatus() == PaymentStatus.DECLINED) {
+            log.info("[KAFKA] Duplicate delivery for {} (already {}). Skipping.", txnId, payment.getStatus());
+            return;
         }
+
+        // 3. Charge through the circuit breaker
+        ProviderResponse response = paymentRoutingService.processWithCircuitBreaker(payment);
+        PaymentStatus finalStatus = response.success() ? PaymentStatus.APPROVED : PaymentStatus.DECLINED;
+
+        // 4. Record the result
+        payment.setStatus(finalStatus);
+        paymentRepository.save(payment);
+        redisTemplate.opsForValue().set(txnId, finalStatus.name(), Duration.ofHours(24));
+
+        log.info("[DB] Transaction {} completed via {} with status: {}",
+                txnId, response.providerName(), finalStatus);
     }
 }
